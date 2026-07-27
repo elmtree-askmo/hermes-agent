@@ -111,6 +111,19 @@ exchanges, decide the **dispatch shape** this turn needs.
   named part — NOT an artifact pull (vs surface_existing *deliver*, which
   hands over the whole file). Only a whole-document pull ("let me see the
   resume", "send me the résumé") is deliver.
+  **Also use `none` when the user wants an immediate VERDICT on a
+  specific role they pasted or named** — "worth applying?", "should I
+  apply?", "is this worth my time?", "honest take on this one?". The
+  user is waiting for the judgment in the reply; Coach scores it
+  in-conversation. A pasted JD or link in the message is input to that
+  verdict, not a research brief — the paste does NOT make it analyst
+  work. Check the ASK, not the attachment. (Contrast: an explicit
+  request for a written deep-dive or research artifact — "do a full
+  breakdown of this role against my background", "dig into this
+  company's hiring and put together what you find" → single/analyst.
+  WRONG: classifying "found this posting, worth applying? [JD text]"
+  as single/analyst — that strands a direct question behind a
+  background job the user never asked for.)
 
 - **single** — exactly ONE sub-agent owns the work. User asked for a
   specific deliverable artifact, OR for a single focused piece of work
@@ -137,7 +150,16 @@ exchanges, decide the **dispatch shape** this turn needs.
   - `announcement`: one Scout-voice line confirming the re-rank is on.
   This applies ONLY when a scan-steering offer is actually present in the
   recent history. A bare "yeah"/"ok" with NO such offer in view stays
-  `none` (see the `none` shape).
+  `none` (see the `none` shape). **The offer must be about the JOB SCAN
+  itself** — steering, tilting, or re-ranking which roles get surfaced.
+  An offer to prepare a DOCUMENT in the background (a tailored resume
+  version, a prep pack, a letter draft — "I can prep a version in the
+  background") is NOT a scan-steering offer; the user accepting it is
+  Coach's own turn to dispatch (`none` — Coach commits the work itself).
+  WRONG: classifying "background version sounds good, go ahead" after a
+  resume-tailoring offer as single/scout — there is no scan direction in
+  that exchange, and the minted `rerank-*` action would steer the scan
+  toward a phrase that names a document, not a direction.
 
 - **multi** — TWO OR THREE sub-agents working in parallel. Use when the
   turn opens a moment where multiple work-types are needed at once.
