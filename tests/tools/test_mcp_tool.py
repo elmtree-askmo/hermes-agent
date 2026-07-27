@@ -3061,3 +3061,65 @@ class TestRegisterMcpServers:
                 )
 
         _servers.pop("srv", None)
+
+
+class TestHandlerMetaCapturedInCallingThread:
+    """Identity must be captured in the handler's calling thread — the thread
+    where the api_server executor (or Slack path) bound the session
+    ContextVars. The coroutine that performs the MCP call runs on the
+    background MCP loop thread via run_coroutine_threadsafe, which does NOT
+    carry the caller's context: reads made inside the coroutine silently
+    resolve to None and the per-call ``_meta`` loses the user identity
+    (masked in single-user setups by the os.environ fallback)."""
+
+    def test_meta_user_id_survives_cross_thread_dispatch(self, monkeypatch):
+        import threading
+
+        from tools.mcp_tool import _make_tool_handler, _servers
+
+        monkeypatch.delenv("HERMES_SESSION_USER_ID", raising=False)
+        monkeypatch.delenv("HERMES_SESSION_THREAD_TS", raising=False)
+        monkeypatch.delenv("HERMES_TRACE_ID", raising=False)
+
+        # Real background loop in a second thread, like the MCP loop.
+        loop = asyncio.new_event_loop()
+        thread = threading.Thread(target=loop.run_forever, daemon=True)
+        thread.start()
+
+        def cross_thread_run(coro, timeout=30):
+            return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout)
+
+        captured = {}
+
+        async def fake_call_tool(name, arguments=None, meta=None):
+            captured["meta"] = meta
+            return _make_call_result("ok", is_error=False)
+
+        mock_session = MagicMock()
+        mock_session.call_tool = fake_call_tool
+        server = _make_mock_server("srv_meta", session=mock_session)
+        _servers["srv_meta"] = server
+        try:
+            from tools.session_context import set_session, clear_session
+
+            set_session(platform="api_server", chat_id="ct-x", user_id="ct-x")
+            try:
+                handler = _make_tool_handler("srv_meta", "t", 30)
+                with patch(
+                    "tools.mcp_tool._run_on_mcp_loop", side_effect=cross_thread_run
+                ):
+                    result = json.loads(handler({}))
+            finally:
+                clear_session()
+        finally:
+            _servers.pop("srv_meta", None)
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join(timeout=5)
+
+        assert result.get("result") == "ok"
+        meta = captured.get("meta")
+        assert meta is not None and meta.get("hermes_session_user_id") == "ct-x", (
+            f"per-call _meta lost the ContextVar-bound identity across the "
+            f"loop-thread boundary (got {meta!r}); multi-user api_server MCP "
+            f"calls run identity-less and every user-scoped tool returns empty"
+        )
