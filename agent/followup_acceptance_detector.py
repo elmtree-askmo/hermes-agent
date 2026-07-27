@@ -40,11 +40,17 @@ logger = logging.getLogger(__name__)
 # B-0708-01: this was "📌 Follow-ups" — a section header of the pre-Plan-C
 # briefing layout that S-0626-02 retired the day after this detector shipped;
 # no current render path emits it, so every acceptance skipped
-# (no_offer_in_briefing) on real briefings. The fragment below is stable
-# across both the legacy ("Want me to have Publicist draft a follow-up you
-# can send?") and current ("Would you like Publicist to draft a follow-up
-# you can send?") phrasings of the fixed copy.
-_OFFER_MARKER = "draft a follow-up you can send"
+# (no_offer_in_briefing) on real briefings. The fragments below are stable
+# across the legacy ("Want me to have Publicist draft a follow-up you can
+# send?") and current ("Would you like Publicist to draft a follow-up you
+# can send?") phrasings of the submission-flavor copy, plus the
+# post-interview flavor ("… draft a thank-you / status check-in you can
+# send?") the server emits once the application has advanced to interviewed
+# — same offer contract, different draft the user is agreeing to.
+_OFFER_MARKERS = (
+    "draft a follow-up you can send",
+    "draft a thank-you / status check-in you can send",
+)
 
 # Hard timeout. Runs synchronously between Coach reply ready and send.
 _DETECT_TIMEOUT_S = 10.0
@@ -53,11 +59,14 @@ _DETECT_TIMEOUT_S = 10.0
 _DETECT_PROMPT = """\
 You are a classifier for a career-coaching agent (Coach).
 
-A recent morning briefing offered to draft a follow-up email after a recruiter
-went quiet — a `📌 Follow-ups` line phrased as a question, naming one company
+A recent morning briefing offered to draft an email for the user after a
+company went quiet — a check-in line phrased as a question, naming one company.
+Two flavors exist: a follow-up after a submitted application got no reply
 ("Manulife went quiet past the response window — want me to have Publicist
-draft a follow-up you can send?"). The draft does NOT exist yet; the offer asks
-permission to create one. The user's reply may accept that offer.
+draft a follow-up you can send?"), and a thank-you / status check-in after an
+interview got no word ("Any word from Manulife since the interview? … draft a
+thank-you / status check-in you can send?"). The draft does NOT exist yet; the
+offer asks permission to create one. The user's reply may accept that offer.
 
 Your job: decide whether the user's message accepts the follow-up-draft offer,
 and if so, which company it is for.
@@ -129,7 +138,7 @@ def _has_offer_line(briefing_text: str | None) -> bool:
     Coach's scan (hermes.md § Follow-up-draft offer step 1)."""
     if not isinstance(briefing_text, str) or not briefing_text.strip():
         return False
-    return _OFFER_MARKER in briefing_text
+    return any(marker in briefing_text for marker in _OFFER_MARKERS)
 
 
 def _slug_for_company(company: str | None) -> str | None:

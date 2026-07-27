@@ -459,3 +459,31 @@ class TestOfferAnchorSurvivesPlanCFormat:
     def test_no_offer_briefing_still_negative(self):
         import agent.followup_acceptance_detector as fad
         assert fad._has_offer_line(_NO_OFFER_BRIEFING) is False
+
+
+class TestOfferMarkerVariants:
+    """The offer gate must recognize every fixed server check-in flavor —
+    the post-interview variant offers a thank-you / status check-in, not a
+    follow-up chase (Artemis response-window re-anchor)."""
+
+    def test_submission_flavor_recognized(self):
+        from agent.followup_acceptance_detector import _has_offer_line
+        assert _has_offer_line(
+            "No reply yet from Glossier — the response window has passed. "
+            "Would you like Publicist to draft a follow-up you can send?"
+        )
+
+    def test_post_interview_flavor_recognized(self):
+        from agent.followup_acceptance_detector import _has_offer_line
+        assert _has_offer_line(
+            "Any word from Glossier since the interview? The response window "
+            "has passed. Would you like Publicist to draft a thank-you / "
+            "status check-in you can send?"
+        )
+
+    def test_unrelated_text_not_recognized(self):
+        from agent.followup_acceptance_detector import _has_offer_line
+        assert not _has_offer_line(
+            "Here's your briefing: two roles matched today, and the Everlane "
+            "packet is ready for review."
+        )
