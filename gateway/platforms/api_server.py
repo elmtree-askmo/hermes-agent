@@ -349,10 +349,36 @@ class APIServerAdapter(BasePlatformAdapter):
                 "api_server multi_user mode requires an API key (API_SERVER_KEY / extra.key); "
                 "the X-Hermes-User-Id header must sit behind an authenticated caller."
             )
+        # S-0727-01 D2: deployments may extend the multi-user toolset allowlist
+        # with their own toolset / MCP-server names (comma-separated). Entries
+        # broaden the FILTER in _create_agent only — a name absent from the
+        # platform bundle is never injected. Whoever adds a name here owns the
+        # proof that it is user-scoped (inherits the S-0724-01 D5 risk rule).
+        _ets = extra.get("multi_user_extra_toolsets")
+        if _ets is None:
+            _ets = os.getenv("API_SERVER_MULTI_USER_EXTRA_TOOLSETS", "")
+        self._multi_user_extra_toolsets: frozenset = self._parse_extra_toolsets(_ets)
         # S-0724-01 D4 busy guard: session_keys with a chat-completions run in
         # flight. Distinct from the base class's _active_sessions (busy-text
         # Events) — do not merge the two.
         self._active_chat_sessions: set[str] = set()
+
+    @staticmethod
+    def _parse_extra_toolsets(value: Any) -> frozenset:
+        """Normalize the multi-user extra-toolsets config into a frozenset.
+
+        Accepts a comma-separated string or a list/tuple; whitespace-only and
+        empty entries are dropped rather than passed through as allowlist
+        wildcards."""
+        if not value:
+            return frozenset()
+        if isinstance(value, str):
+            items = value.split(",")
+        elif isinstance(value, (list, tuple, set)):
+            items = value
+        else:
+            return frozenset()
+        return frozenset(s for s in (str(i).strip() for i in items) if s)
 
     @staticmethod
     def _parse_cors_origins(value: Any) -> tuple[str, ...]:
@@ -545,7 +571,12 @@ class APIServerAdapter(BasePlatformAdapter):
         # from the external Mem0 provider (user_id-scoped), not the built-in
         # memory tool. Only web (read-only fetch) and todo (per-session) survive.
         if user_id is not None:
-            _MULTI_USER_SAFE_TOOLSETS = {"web", "todo"}
+            # S-0727-01 D2: the built-in safe set can be extended via config
+            # (multi_user_extra_toolsets / API_SERVER_MULTI_USER_EXTRA_TOOLSETS)
+            # so a deployment can admit its own proven-user-scoped MCP servers.
+            # Union widens the filter only — names absent from the platform
+            # bundle are never injected.
+            _MULTI_USER_SAFE_TOOLSETS = {"web", "todo"} | self._multi_user_extra_toolsets
             enabled_toolsets = [ts for ts in enabled_toolsets if ts in _MULTI_USER_SAFE_TOOLSETS]
 
         max_iterations = int(os.getenv("HERMES_MAX_ITERATIONS", "90"))
@@ -652,6 +683,12 @@ class APIServerAdapter(BasePlatformAdapter):
             role = msg.get("role", "")
             content = msg.get("content", "")
             if role == "system":
+                # S-0727-01 D2: in multi-user mode the agent's instruction
+                # layer is server-owned. The CT BE proxy passes the client's
+                # messages array through, so an end user could otherwise put
+                # arbitrary text into ephemeral_system_prompt.
+                if self._multi_user:
+                    continue
                 # Accumulate system messages
                 if system_prompt is None:
                     system_prompt = content
