@@ -1333,6 +1333,50 @@ class TestLogResult:
         assert "n=2" in lines[0]
         assert "sub_agents=analyst,scout" in lines[0]
 
+    def test_surface_existing_logs_deliver_flag(self, caplog):
+        """Artemis B-0728-01: deliver-vs-replay decides whether a surfaced
+        item is attached as a file or only summarised, so a pull that promised
+        a file and shipped a summary is unattributable without it."""
+        for deliver in (True, False):
+            caplog.clear()
+            detection = {
+                "checked": True,
+                "skipped": None,
+                "dispatch_type": "surface_existing",
+                "dispatches": [],
+                "surface_deliver": deliver,
+                "lead_in": "Here is your resume.",
+                "confidence": "high",
+                "reasoning": "user pulled an existing artifact",
+            }
+            with caplog.at_level("INFO", logger="agent.turn_intent_detector"):
+                tid.log_result("DTEST", detection)
+            lines = [
+                r.message for r in caplog.records
+                if r.message.startswith("turn-intent:")
+            ]
+            assert f"surface_deliver={deliver}" in lines[0]
+
+    def test_deliver_flag_omitted_when_not_a_surface_pull(self, caplog):
+        """Meaningless outside surface_existing — keep it off every other
+        turn's line rather than logging a constant False."""
+        detection = {
+            "checked": True,
+            "skipped": None,
+            "dispatch_type": "none",
+            "dispatches": [],
+            "lead_in": None,
+            "confidence": "high",
+            "reasoning": "coach handles inline",
+        }
+        with caplog.at_level("INFO", logger="agent.turn_intent_detector"):
+            tid.log_result("DTEST", detection)
+        lines = [
+            r.message for r in caplog.records
+            if r.message.startswith("turn-intent:")
+        ]
+        assert "surface_deliver" not in lines[0]
+
 
 # =========================================================================
 # _sanitize_slug

@@ -1593,7 +1593,7 @@ def log_result(chat_id: str, detection: dict[str, Any]) -> None:
     """Single structured log line so accuracy is reviewable offline."""
     dispatches = detection.get("dispatches") or []
     sub_agents = ",".join(d.get("sub_agent", "?") for d in dispatches) or "-"
-    fields = (
+    fields = [
         f"chat={chat_id or 'unknown'}",
         f"checked={detection.get('checked')}",
         f"skipped={detection.get('skipped')}",
@@ -1601,7 +1601,16 @@ def log_result(chat_id: str, detection: dict[str, Any]) -> None:
         f"n={len(dispatches)}",
         f"sub_agents={sub_agents}",
         f"confidence={detection.get('confidence')}",
+    ]
+    # Artemis B-0728-01: on a surface_existing pull, deliver-vs-replay decides
+    # whether the surfaced items are attached as files or only summarised.
+    # It was unobservable, so a pull that promised a file and shipped a
+    # summary could not be attributed to the classifier or the archive
+    # without re-running the turn. Only emitted where it is meaningful.
+    if detection.get("dispatch_type") == "surface_existing":
+        fields.append(f"surface_deliver={detection.get('surface_deliver')}")
+    fields += [
         f"lead_in={detection.get('lead_in')!r}",
         f"reasoning={detection.get('reasoning')!r}",
-    )
+    ]
     logger.info("turn-intent: %s", " ".join(fields))

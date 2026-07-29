@@ -2811,10 +2811,16 @@ class GatewayRunner:
                         _sc_synthetic_text = render_short_circuit_transcript_text(
                             surfaced=_surfaced,
                         )
+                        # Artemis B-0728-01: `delivered` counts items whose
+                        # on-disk artifact was actually attached. n counts
+                        # items surfaced at all, so a deliver pull answered
+                        # with summary-only announcements reads as a success
+                        # here — delivered=0 is what distinguishes it.
                         logger.info(
                             "turn-intent: chat=%s surfaced_existing n=%d "
-                            "sub_agents=%s — short-circuiting Coach",
+                            "delivered=%d sub_agents=%s — short-circuiting Coach",
                             _chat, len(_surfaced),
+                            sum(1 for s in _surfaced if s.get("delivered")),
                             ",".join(s.get("sub_agent", "") for s in _surfaced),
                         )
                     else:
