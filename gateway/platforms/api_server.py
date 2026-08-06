@@ -68,6 +68,36 @@ def _coerce_bool(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in _TRUTHY
     return bool(value)
+
+
+def _tool_progress_enabled(config: dict | None) -> bool:
+    """Whether to inject ``⚡ <tool>`` progress lines into the response stream.
+
+    Honours the same ``display.tool_progress`` setting the CLI reads, so one
+    config governs the behaviour on every surface. The CLI's four modes
+    (``off``/``new``/``all``/``verbose``) collapse to two here: the others
+    describe *incremental* redraw of a live terminal, which has no counterpart
+    in a single-pass SSE stream. Anything but ``off`` injects.
+
+    ``off`` must be recognised in both spellings. YAML 1.1 parses a bare
+    ``tool_progress: off`` as the boolean ``False``, so a ``value == "off"``
+    check would read the shipped config as *enabled* and invert the setting.
+
+    Defaults to enabled when unset, matching the CLI's ``"all"`` default: a
+    deployment that never configured this must not change behaviour, and a
+    failed config read (which yields ``{}``) must not silently flip it either.
+    """
+    if not isinstance(config, dict):
+        return True
+    display = config.get("display")
+    if not isinstance(display, dict):
+        return True
+    raw = display.get("tool_progress", "all")
+    if raw is False:
+        return False
+    return str(raw).strip().lower() != "off"
+
+
 MAX_REQUEST_BYTES = 1_000_000  # 1 MB default limit for POST bodies
 
 
@@ -793,8 +823,22 @@ class APIServerAdapter(BasePlatformAdapter):
                 if delta is not None:
                     _stream_q.put(delta)
 
+            # Resolved once per request, not per tool call: the setting cannot
+            # change mid-turn, and re-reading config.yaml on every tool start
+            # would put a file read on the streaming path.
+            from gateway.run import _load_gateway_config
+            _show_tool_progress = _tool_progress_enabled(_load_gateway_config())
+
             def _on_tool_progress(event_type, name, preview, args, **kwargs):
-                """Inject tool progress into the SSE stream for Open WebUI."""
+                """Inject tool progress into the SSE stream for Open WebUI.
+
+                Gated on ``display.tool_progress`` — these lines are injected as
+                plain text deltas, indistinguishable downstream from the
+                assistant's own prose, so a deployment that suppresses raw tool
+                ids has no other way to remove them.
+                """
+                if not _show_tool_progress:
+                    return
                 if event_type != "tool.started":
                     return  # Only show tool start events in chat stream
                 if name.startswith("_"):
